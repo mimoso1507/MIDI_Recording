@@ -119,6 +119,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _cursor = MutableStateFlow(0L)
     val cursor: StateFlow<Long> = _cursor.asStateFlow()
 
+    private val _armedTrackId = MutableStateFlow<Long?>(null)
+    /** Pista armada (botón R): la próxima grabación va ahí en vez de a una pista nueva. */
+    val armedTrackId: StateFlow<Long?> = _armedTrackId.asStateFlow()
+
     private val _selection = MutableStateFlow<Selection?>(null)
     val selection: StateFlow<Selection?> = _selection.asStateFlow()
 
@@ -542,6 +546,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun finishRecording() {
         val result = recorder.stop(System.nanoTime()) ?: return
+        val armed = _armedTrackId.value?.let { id -> _project.value.tracks.firstOrNull { it.id == id && !it.isAudio } }
+        if (armed != null) {
+            updateTrack(armed.id) { t ->
+                t.copy(
+                    notes = (t.notes + result.notes).sortedBy { it.startTick },
+                    controls = (t.controls + result.controls).sortedBy { it.tick },
+                    program = t.program ?: result.program,
+                    channel = if (t.notes.isEmpty()) result.channel else t.channel,
+                )
+            }
+            return
+        }
         updateProject { p ->
             val id = p.nextTrackId
             val track = Track(
@@ -670,6 +686,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Mute o Solo de un grupo entero: si todas lo tienen, se quita; si no, se pone. */
+    fun toggleArm(trackId: Long) {
+        if (_transport.value == TransportState.RECORDING) return
+        _armedTrackId.value = if (_armedTrackId.value == trackId) null else trackId
+    }
+
+    /** Crea una pista MIDI vacía y la deja armada para grabar en ella. */
+    fun addTrack() {
+        if (_transport.value == TransportState.RECORDING) return
+        var newId = 0L
+        updateProject { p ->
+            newId = p.nextTrackId
+            p.copy(
+                tracks = p.tracks + Track(
+                    id = newId,
+                    name = "Pista $newId",
+                    colorIndex = ((newId - 1) % TRACK_COLORS).toInt(),
+                ),
+                nextTrackId = newId + 1,
+            )
+        }
+        _armedTrackId.value = newId
+        _messages.tryEmit("Pista $newId lista: pulsa Grabar y toca")
+    }
+
+    fun setVolume(trackId: Long, volume: Int) {
+        val v = volume.coerceIn(0, 127)
+        updateProject(undoable = false) { p ->
+            p.copy(tracks = p.tracks.map { if (it.id == trackId) it.copy(volume = v) else it })
+        }
+        val track = _project.value.tracks.firstOrNull { it.id == trackId } ?: return
+        if (!track.isAudio && _transport.value != TransportState.STOPPED) {
+            resolveOutput()?.send(com.midirecording.app.midi.MidiBytes.controlChange(track.channel, 7, v))
+        }
+    }
+
     fun toggleMuteAll(ids: Set<Long>) = updateProject { p ->
         val allOn = p.tracks.filter { it.id in ids }.all { it.muted }
         p.copy(tracks = p.tracks.map { if (it.id in ids) it.copy(muted = !allOn) else it })
@@ -773,13 +824,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         p.copy(tracks = p.tracks.map { if (it.id == trackId) change(it) else it })
     }
 
-    private fun updateProject(change: (Project) -> Project) {
+    private fun updateProject(undoable: Boolean = true, change: (Project) -> Project) {
         val before = _project.value
         val updated = change(before)
         if (updated == before) return
-        undoStack.addLast(before)
-        while (undoStack.size > MAX_UNDO) undoStack.removeFirst()
-        _canUndo.value = true
+        if (undoable) {
+            undoStack.addLast(before)
+            while (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+            _canUndo.value = true
+        }
         _project.value = updated
         player.updateAudible(updated)
         audioPlayer.updateAudible(updated)

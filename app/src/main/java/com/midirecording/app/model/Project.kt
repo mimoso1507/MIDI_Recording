@@ -48,6 +48,8 @@ data class Track(
     val groupId: Long? = null,
     /** Si no es null, es una pista de audio (sin notas). */
     val audio: AudioClip? = null,
+    /** Volumen 0-127 (se envía como control 7 al reproducir). */
+    val volume: Int = 100,
 ) {
     val isAudio: Boolean get() = audio != null
 

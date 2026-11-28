@@ -2,7 +2,7 @@
 
 Grabador MIDI multipista para Android con una interfaz al estilo de Audacity, pensada para la pantalla del móvil.
 
-## Qué hace (versión 0.5)
+## Qué hace (versión 0.6)
 
 - Se conecta a la vez a teclados y controladores MIDI por **USB (OTG)** y **Bluetooth LE MIDI**.
 - **Graba** lo que tocas (notas, pedal, pitch bend) con un solo botón. Cada toma crea una pista nueva.
@@ -18,6 +18,10 @@ Grabador MIDI multipista para Android con una interfaz al estilo de Audacity, pe
 - El proyecto se guarda solo.
 
 ## Cómo se usa
+
+Pantalla como un editor multipista: arriba Archivo, **Exportar**, Deshacer, BPM, metrónomo y dispositivos; en el centro las pistas, cada una con su panel (nombre, **M**ute, **S**olo, **R** para armar la grabación y volumen) y el botón **+ Nueva pista**; abajo el transporte con botones grandes (Inicio, Stop, Play/Pausa, Grabar) y el tiempo.
+
+Si una pista está armada con **R**, lo que grabes se añade a esa pista; si no, cada toma crea una pista nueva.
 
 | Gesto | Acción |
 |---|---|

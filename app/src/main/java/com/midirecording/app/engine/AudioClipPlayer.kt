@@ -15,6 +15,8 @@ import java.nio.ShortBuffer
 class AudioClipPlayer(private val audioDir: File) {
     private class Clip(val trackId: Long, val pcm: ShortBuffer, val startFrame: Long, val frames: Long)
 
+    @Volatile private var gains: Map<Long, Float> = emptyMap()
+
     @Volatile private var thread: Thread? = null
     @Volatile private var audible: Set<Long> = emptySet()
 
@@ -28,6 +30,7 @@ class AudioClipPlayer(private val audioDir: File) {
         }
         if (clips.isEmpty()) return
         audible = project.audibleTrackIds()
+        gains = project.tracks.associate { it.id to it.volume / 127f }
         val fromFrame = TimeMath.ticksToNanos(fromTick, project.bpm) * AUDIO_RATE / 1_000_000_000L
         val t = Thread({ run(clips, fromFrame) }, "audio-clips")
         thread = t
@@ -36,6 +39,7 @@ class AudioClipPlayer(private val audioDir: File) {
 
     fun updateAudible(project: Project) {
         audible = project.audibleTrackIds()
+        gains = project.tracks.associate { it.id to it.volume / 127f }
     }
 
     fun stop() {
@@ -73,6 +77,7 @@ class AudioClipPlayer(private val audioDir: File) {
             val me = Thread.currentThread()
             while (!me.isInterrupted && frame < end) {
                 val on = audible
+                val g = gains
                 for (i in 0 until block) {
                     var l = 0
                     var r = 0
@@ -82,8 +87,9 @@ class AudioClipPlayer(private val audioDir: File) {
                         if (f < 0 || f >= c.frames) continue
                         val idx = (f * 2).toInt()
                         if (idx + 1 >= c.pcm.limit()) continue
-                        l += c.pcm.get(idx)
-                        r += c.pcm.get(idx + 1)
+                        val gain = g[c.trackId] ?: 1f
+                        l += (c.pcm.get(idx) * gain).toInt()
+                        r += (c.pcm.get(idx + 1) * gain).toInt()
                     }
                     buf[i * 2] = l.coerceIn(-32768, 32767).toShort()
                     buf[i * 2 + 1] = r.coerceIn(-32768, 32767).toShort()

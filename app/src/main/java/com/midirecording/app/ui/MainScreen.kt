@@ -44,7 +44,9 @@ fun MainScreen(vm: MainViewModel) {
     val canUndo by vm.canUndo.collectAsStateWithLifecycle()
     val peaks by vm.peaks.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val armedTrackId by vm.armedTrackId.collectAsStateWithLifecycle()
     var confirmNew by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
 
     val openMidi = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importMidi) }
     val saveMidi = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/midi")) { it?.let(vm::exportMidi) }
@@ -79,16 +81,11 @@ fun MainScreen(vm: MainViewModel) {
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            TransportBar(
+            TopBar(
                 transport = transport,
-                position = vm.position,
                 project = project,
                 connectedCount = devices.count { it.isOpen },
                 inputActivity = inputActivity,
-                onRecord = vm::record,
-                onPlayPause = vm::playPause,
-                onStop = vm::stop,
-                onGoToStart = vm::goToStart,
                 onBpmChange = vm::changeBpm,
                 onBpmClick = { showBpmDialog = true },
                 metronomeOn = metronomeOn,
@@ -99,6 +96,7 @@ fun MainScreen(vm: MainViewModel) {
                     vm.refreshDevices()
                     showDevices = true
                 },
+                onExport = { showExport = true },
                 fileMenu = {
                     FileMenu(
                         onNew = { confirmNew = true },
@@ -116,7 +114,7 @@ fun MainScreen(vm: MainViewModel) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
             }
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 Timeline(
                     project = project,
                     peaks = peaks,
@@ -135,6 +133,10 @@ fun MainScreen(vm: MainViewModel) {
                     onQuantize = { quantizeTarget = it.id },
                     onDelete = { vm.deleteTrack(it.id) },
                     onUngroup = vm::ungroup,
+                    armedTrackId = armedTrackId,
+                    onToggleArm = vm::toggleArm,
+                    onVolume = vm::setVolume,
+                    onAddTrack = vm::addTrack,
                     modifier = Modifier.fillMaxSize(),
                 )
                 val sel = selection
@@ -151,7 +153,7 @@ fun MainScreen(vm: MainViewModel) {
                 if (project.tracks.isEmpty() && transport != TransportState.RECORDING) {
                     Text(
                         text = if (devices.any { it.isOpen && it.canRecord }) {
-                            "Pulsa ● para grabar desde tu dispositivo MIDI"
+                            "Toca «Nueva pista» o el botón Grabar de abajo y toca tu teclado"
                         } else {
                             "Conecta un teclado o controlador MIDI por USB (OTG) o Bluetooth.\nToca el icono del piano para buscar uno Bluetooth."
                         },
@@ -165,6 +167,15 @@ fun MainScreen(vm: MainViewModel) {
                     )
                 }
             }
+            BottomTransport(
+                transport = transport,
+                position = vm.position,
+                project = project,
+                onRecord = vm::record,
+                onPlayPause = vm::playPause,
+                onStop = vm::stop,
+                onGoToStart = vm::goToStart,
+            )
         }
     }
 
@@ -185,6 +196,23 @@ fun MainScreen(vm: MainViewModel) {
                 vm.stopBleScan()
                 showDevices = false
             },
+        )
+    }
+    if (showExport) {
+        ExportDialog(
+            onMidi = {
+                showExport = false
+                saveMidi.launch("mezcla.mid")
+            },
+            onWav = {
+                showExport = false
+                saveWav.launch("mezcla.wav")
+            },
+            onMp3 = {
+                showExport = false
+                saveMp3.launch("mezcla.mp3")
+            },
+            onDismiss = { showExport = false },
         )
     }
     if (confirmNew) {

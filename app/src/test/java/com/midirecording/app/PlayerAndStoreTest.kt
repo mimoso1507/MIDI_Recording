@@ -26,13 +26,15 @@ class PlayerAndStoreTest {
     @Test
     fun eventsAreOrderedAndSkipEarlierNotes() {
         val events = Player.buildEvents(project, fromTick = 480)
-        assertEquals(listOf(480L, 480L, 960L, 960L, 1200L), events.map { it.tick })
-        // program change primero, luego la nota de la pista 1 que empieza en 480
+        assertEquals(listOf(480L, 480L, 480L, 480L, 960L, 960L, 1200L), events.map { it.tick })
+        // program change y volumen (CC7) primero, luego la nota de la pista 1 que empieza en 480
         assertEquals(0xC0, events[0].bytes[0].toInt() and 0xF0)
-        assertEquals(0x90, events[1].bytes[0].toInt() and 0xF0)
+        assertEquals(listOf(0xB0, 7, 100), events[1].bytes.map { it.toInt() and 0xFF })
+        assertEquals(listOf(0xB1, 7, 100), events[2].bytes.map { it.toInt() and 0xFF })
+        assertEquals(0x90, events[3].bytes[0].toInt() and 0xF0)
         // en 960: primero el note off, luego el note on
-        assertEquals(0x80, events[2].bytes[0].toInt() and 0xF0)
-        assertEquals(0x91, events[3].bytes[0].toInt() and 0xFF)
+        assertEquals(0x80, events[4].bytes[0].toInt() and 0xF0)
+        assertEquals(0x91, events[5].bytes[0].toInt() and 0xFF)
     }
 
     @Test

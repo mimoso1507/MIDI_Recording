@@ -1,6 +1,9 @@
 package com.midirecording.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -157,5 +160,47 @@ fun FileMenu(
                 onExportMp3()
             })
         }
+    }
+}
+
+/** Exportar el proyecto: MIDI (.mid) o la mezcla sonando en WAV o MP3. */
+@Composable
+fun ExportDialog(
+    onMidi: () -> Unit,
+    onWav: () -> Unit,
+    onMp3: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        title = { Text("Exportar mezcla") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExportOption("MIDI (.mid)", "Todas las pistas MIDI, para abrir en otro programa o teclado", onMidi)
+                ExportOption("WAV", "Audio sin compresión, máxima calidad", onWav)
+                ExportOption("MP3", "Audio comprimido, ideal para compartir", onMp3)
+                Text(
+                    "WAV y MP3 suenan con el SoundFont elegido e incluyen las pistas de audio. Se respetan Mute, Solo y volumen.",
+                    color = AppColors.Muted,
+                    fontSize = 12.sp,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun ExportOption(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(AppColors.TrackHeader)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = AppColors.Muted, fontSize = 12.sp)
     }
 }
