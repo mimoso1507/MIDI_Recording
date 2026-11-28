@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Piano
@@ -55,17 +57,13 @@ import com.midirecording.app.ui.theme.AppColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
+/** Barra superior: archivo, tempo, metrónomo, deshacer y dispositivos. */
 @Composable
-fun TransportBar(
+fun TopBar(
     transport: TransportState,
-    position: StateFlow<Long>,
     project: Project,
     connectedCount: Int,
     inputActivity: InputActivity?,
-    onRecord: () -> Unit,
-    onPlayPause: () -> Unit,
-    onStop: () -> Unit,
-    onGoToStart: () -> Unit,
     onBpmChange: (Double) -> Unit,
     onBpmClick: () -> Unit,
     metronomeOn: Boolean,
@@ -73,10 +71,10 @@ fun TransportBar(
     canUndo: Boolean,
     onUndo: () -> Unit,
     onDevices: () -> Unit,
+    onExport: () -> Unit,
     fileMenu: @Composable () -> Unit,
 ) {
     val recording = transport == TransportState.RECORDING
-    val playing = transport == TransportState.PLAYING || recording
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,24 +84,18 @@ fun TransportBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         fileMenu()
-        TransportButton(Icons.Filled.SkipPrevious, "Ir al inicio", onClick = onGoToStart)
+        TextButton(onClick = onExport) {
+            Icon(Icons.Filled.IosShare, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Exportar", color = Color.White, fontSize = 13.sp)
+        }
         TransportButton(
-            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            if (playing) "Pausa" else "Reproducir",
-            tint = AppColors.Playhead,
-            onClick = onPlayPause,
+            Icons.AutoMirrored.Filled.Undo,
+            "Deshacer",
+            tint = if (canUndo && !recording) Color.White else AppColors.Muted,
+            onClick = onUndo,
         )
-        TransportButton(Icons.Filled.Stop, "Detener", onClick = onStop)
-        TransportButton(
-            Icons.Filled.FiberManualRecord,
-            "Grabar",
-            tint = AppColors.Record,
-            highlighted = recording,
-            onClick = onRecord,
-        )
-        Spacer(Modifier.width(8.dp))
-        TimeDisplay(position, project, recording)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(4.dp))
         BpmControl(project.bpm, enabled = !recording, onBpmChange, onBpmClick)
         TransportButton(
             Icons.Filled.AvTimer,
@@ -112,12 +104,6 @@ fun TransportBar(
             highlighted = metronomeOn,
             onClick = onMetronome,
         )
-        TransportButton(
-            Icons.AutoMirrored.Filled.Undo,
-            "Deshacer",
-            tint = if (canUndo && !recording) Color.White else AppColors.Muted,
-            onClick = onUndo,
-        )
         Spacer(Modifier.width(8.dp))
         InputIndicator(inputActivity)
         BadgedBox(badge = {
@@ -125,6 +111,68 @@ fun TransportBar(
         }) {
             TransportButton(Icons.Filled.Piano, "Dispositivos MIDI", onClick = onDevices)
         }
+    }
+}
+
+/** Barra de transporte inferior con botones grandes, como en un grabador multipista. */
+@Composable
+fun BottomTransport(
+    transport: TransportState,
+    position: StateFlow<Long>,
+    project: Project,
+    onRecord: () -> Unit,
+    onPlayPause: () -> Unit,
+    onStop: () -> Unit,
+    onGoToStart: () -> Unit,
+) {
+    val recording = transport == TransportState.RECORDING
+    val playing = transport == TransportState.PLAYING || recording
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(AppColors.Toolbar)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BigButton(Icons.Filled.SkipPrevious, "Inicio", Color.White, onClick = onGoToStart)
+        BigButton(Icons.Filled.Stop, "Stop", Color.White, onClick = onStop)
+        BigButton(
+            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            if (playing) "Pausa" else "Play",
+            AppColors.Playhead,
+            onClick = onPlayPause,
+        )
+        BigButton(
+            Icons.Filled.FiberManualRecord,
+            if (recording) "Grabando" else "Grabar",
+            AppColors.Record,
+            highlighted = recording,
+            onClick = onRecord,
+        )
+        TimeDisplay(position, project, recording)
+    }
+}
+
+@Composable
+private fun BigButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted) tint.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(36.dp))
+        Text(label, color = Color.White, fontSize = 11.sp)
     }
 }
 

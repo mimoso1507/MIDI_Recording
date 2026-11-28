@@ -27,7 +27,7 @@ class MixRenderer(
         val clips = project.tracks.filter { it.id in audible && it.audio != null }.map { t ->
             val clip = t.audio!!
             val startFrame = TimeMath.ticksToNanos(clip.startTick, project.bpm) * AUDIO_RATE / 1_000_000_000L
-            Triple(PcmFile.map(File(audioDir, clip.file)), startFrame, clip.frames)
+            Clip(PcmFile.map(File(audioDir, clip.file)), startFrame, clip.frames, t.volume / 127f)
         }
         val nanosPerTick = TimeMath.nanosPerTick(project.bpm)
         val endFrame = (project.endTick * nanosPerTick * AUDIO_RATE / 1e9).toLong() + (tailSeconds * AUDIO_RATE).toLong()
@@ -51,15 +51,21 @@ class MixRenderer(
         return frame
     }
 
-    private fun mixClips(clips: List<Triple<ShortBuffer, Long, Long>>, frame: Long, buf: FloatArray, n: Int) {
-        for ((pcm, start, frames) in clips) {
+    private class Clip(val pcm: ShortBuffer, val start: Long, val frames: Long, val gain: Float)
+
+    private fun mixClips(clips: List<Clip>, frame: Long, buf: FloatArray, n: Int) {
+        for (c in clips) {
+            val pcm = c.pcm
+            val start = c.start
+            val frames = c.frames
+            val gain = c.gain / 32768f
             for (i in 0 until n) {
                 val f = frame + i - start
                 if (f < 0 || f >= frames) continue
                 val idx = (f * 2).toInt()
                 if (idx + 1 >= pcm.limit()) continue
-                buf[i * 2] = (buf[i * 2] + pcm.get(idx) / 32768f).coerceIn(-1f, 1f)
-                buf[i * 2 + 1] = (buf[i * 2 + 1] + pcm.get(idx + 1) / 32768f).coerceIn(-1f, 1f)
+                buf[i * 2] = (buf[i * 2] + pcm.get(idx) * gain).coerceIn(-1f, 1f)
+                buf[i * 2 + 1] = (buf[i * 2 + 1] + pcm.get(idx + 1) * gain).coerceIn(-1f, 1f)
             }
         }
     }

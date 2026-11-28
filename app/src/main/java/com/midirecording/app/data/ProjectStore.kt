@@ -43,6 +43,7 @@ class ProjectStore(private val file: File) {
                 o.put("solo", t.solo)
                 o.put("color", t.colorIndex)
                 o.put("group", t.groupId ?: -1)
+                o.put("volume", t.volume)
                 t.audio?.let { a ->
                     o.put("audio", JSONObject().put("file", a.file).put("frames", a.frames).put("start", a.startTick))
                 }
@@ -90,6 +91,7 @@ class ProjectStore(private val file: File) {
                     solo = o.optBoolean("solo"),
                     colorIndex = o.optInt("color", 0),
                     groupId = o.optLong("group", -1).takeIf { it >= 0 },
+                    volume = o.optInt("volume", 100),
                     audio = o.optJSONObject("audio")?.let { a ->
                         AudioClip(a.getString("file"), a.getLong("frames"), a.optLong("start", 0))
                     },

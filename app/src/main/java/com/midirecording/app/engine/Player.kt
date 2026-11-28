@@ -124,9 +124,14 @@ class Player(private val output: () -> MidiOut?) {
             val list = ArrayList<ScheduledEvent>()
             for (track in project.tracks) {
                 val ch = track.channel
+                if (track.isAudio) continue
                 track.program?.let {
                     list += ScheduledEvent(fromTick, 0, track.id, Kind.PROGRAM, ch, MidiBytes.programChange(ch, it))
                 }
+                list += ScheduledEvent(
+                    fromTick, 0, track.id, Kind.PROGRAM, ch,
+                    MidiBytes.controlChange(ch, 7, track.volume.coerceIn(0, 127)),
+                )
                 for (n in track.notes) {
                     if (n.startTick < fromTick) continue
                     list += ScheduledEvent(n.startTick, 3, track.id, Kind.NOTE_ON, ch, MidiBytes.noteOn(ch, n.pitch, n.velocity))

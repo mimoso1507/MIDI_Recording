@@ -25,11 +25,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Slider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,9 +84,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val HeaderWidth = 116.dp
+private val HeaderWidth = 152.dp
 private val RulerHeight = 28.dp
-private val TrackHeight = 88.dp
+private val TrackHeight = 100.dp
+private val FooterHeight = 72.dp
 
 private const val MIN_PX_PER_TICK = 0.004f
 private const val MAX_PX_PER_TICK = 1.5f
@@ -113,6 +118,10 @@ fun Timeline(
     onQuantize: (Track) -> Unit,
     onDelete: (Track) -> Unit,
     onUngroup: (Long) -> Unit,
+    armedTrackId: Long?,
+    onToggleArm: (Long) -> Unit,
+    onVolume: (Long, Int) -> Unit,
+    onAddTrack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -127,7 +136,12 @@ fun Timeline(
 
     val recording = transport == TransportState.RECORDING
     val rows = remember(project) { project.rows() }
-    val rowCount = rows.size + if (recording) 1 else 0
+    // Fila donde aparece la toma en curso: la pista armada (R) o una fila nueva.
+    val armedRow = rows.indexOfFirst { r -> r.tracks.any { it.id == armedTrackId && !it.isAudio } }
+    val extraRecRow = recording && armedRow < 0
+    val liveRow = if (!recording) -1 else if (armedRow >= 0) armedRow else rows.size
+    val rowCount = rows.size + if (extraRecRow) 1 else 0
+    val footerPx = with(density) { FooterHeight.toPx() }
     val positionState = positionFlow.collectAsStateWithLifecycle()
 
     val currentRows2 by rememberUpdatedState(rows)
@@ -135,7 +149,7 @@ fun Timeline(
     val currentOnSetCursor by rememberUpdatedState(onSetCursor)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
-    fun maxScrollY(): Float = max(0f, currentRows * trackPx - (viewSize.height - rulerPx))
+    fun maxScrollY(): Float = max(0f, currentRows * trackPx + footerPx - (viewSize.height - rulerPx))
     fun tickAt(x: Float): Long = ((scrollX + x) / pxPerTick).toLong().coerceAtLeast(0)
     fun rowAt(y: Float): Int = floor((y - rulerPx + scrollY) / trackPx).toInt()
     fun zoomBy(factor: Float, anchorX: Float) {
@@ -217,6 +231,9 @@ fun Timeline(
                             TrackHeader(
                                 isAudio = track.isAudio,
                                 track = track,
+                                armed = track.id == armedTrackId,
+                                onToggleArm = { onToggleArm(track.id) },
+                                onVolume = { onVolume(track.id, it) },
                                 selected = selected,
                                 onSelect = { onSelectRow(ids) },
                                 onToggleMute = { onToggleMute(ids) },
@@ -228,7 +245,8 @@ fun Timeline(
                             )
                         }
                     }
-                    if (recording) RecordingHeader()
+                    if (extraRecRow) RecordingHeader()
+                    AddTrackButton(onAddTrack)
                 }
             }
         }
@@ -296,7 +314,7 @@ fun Timeline(
                     for (i in 0 until rowCount) {
                         val top = rowTop(i)
                         if (top > h || top + trackPx < rulerPx) continue
-                        val isRecRow = recording && i == rows.size
+                        val isRecRow = i == liveRow
                         val bg = when {
                             isRecRow -> AppColors.Record.copy(alpha = 0.10f)
                             i % 2 == 0 -> AppColors.TrackBg
@@ -375,11 +393,11 @@ fun Timeline(
                             )
                         }
                     }
-                    if (recording) {
+                    if (liveRow >= 0) {
                         drawNotes(
                             notes = recordingNotes,
                             range = pitchRange(recordingNotes),
-                            top = rowTop(rows.size),
+                            top = rowTop(liveRow),
                             rowHeight = trackPx,
                             color = AppColors.Record,
                             faded = false,
@@ -538,6 +556,9 @@ private fun DrawScope.drawNotes(
 private fun TrackHeader(
     isAudio: Boolean,
     track: Track,
+    armed: Boolean,
+    onToggleArm: () -> Unit,
+    onVolume: (Int) -> Unit,
     selected: Boolean,
     onSelect: () -> Unit,
     onToggleMute: () -> Unit,
@@ -614,7 +635,45 @@ private fun TrackHeader(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ToggleChip("M", track.muted, Color(0xFFF59E0B), onToggleMute)
                 ToggleChip("S", track.solo, Color(0xFF5B9CF5), onToggleSolo)
+                if (!isAudio) ToggleChip("R", armed, AppColors.Record, onToggleArm)
             }
+            VolumeSlider(track.volume, onVolume)
+        }
+    }
+}
+
+/** Volumen de la pista (0-127, como el control 7 de MIDI). */
+@Composable
+private fun VolumeSlider(volume: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
+        Icon(
+            Icons.AutoMirrored.Filled.VolumeUp, "Volumen",
+            tint = AppColors.Muted, modifier = Modifier.size(14.dp),
+        )
+        Slider(
+            value = volume.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..127f,
+            modifier = Modifier
+                .weight(1f)
+                .height(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun AddTrackButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .width(HeaderWidth)
+            .height(FooterHeight)
+            .padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Button(onClick = onClick, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(10.dp)) {
+            Icon(Icons.Filled.Add, null)
+            Spacer(Modifier.width(4.dp))
+            Text("Nueva pista", fontSize = 13.sp)
         }
     }
 }
@@ -623,7 +682,7 @@ private fun TrackHeader(
 private fun ToggleChip(label: String, on: Boolean, color: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(width = 38.dp, height = 26.dp)
+            .size(width = 36.dp, height = 26.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(if (on) color else Color.White.copy(alpha = 0.08f))
             .clickable(onClick = onClick),
